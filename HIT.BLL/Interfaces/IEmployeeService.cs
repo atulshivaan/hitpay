@@ -1,0 +1,20 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using HIT.Common.DTOs.Employee;
+
+namespace HIT.BLL.Interfaces
+{
+    public interface IEmployeeService
+    {
+        Task<int> CreateAsync(EmployeeRequest request);
+        Task<EmployeeResponse?> GetByIdAsync(int id);
+        Task<List<EmployeeResponse>> GetAllAsync();
+        Task<bool> UpdateAsync(int id, EmployeeRequest request);
+        Task<bool> DeleteAsync(int id);
+        Task<EmployeeImportSummary> ImportAsync(List<EmployeeImportRequest> requests);
+
+    }
+}
