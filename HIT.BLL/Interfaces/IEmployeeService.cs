@@ -1,9 +1,10 @@
-﻿using System;
+﻿using HIT.Common.DTOs.Department;
+using HIT.Common.DTOs.Employee;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using HIT.Common.DTOs.Employee;
 
 namespace HIT.BLL.Interfaces
 {
@@ -15,6 +16,10 @@ namespace HIT.BLL.Interfaces
         Task<bool> UpdateAsync(int id, EmployeeRequest request);
         Task<bool> DeleteAsync(int id);
         Task<EmployeeImportSummary> ImportAsync(List<EmployeeImportRequest> requests);
+        Task<byte[]> ExportEmployeesAsync();
+        Task<EmployeeImportSummary> ImportEmployeesAsync(Stream fileStream);
+
+
 
     }
 }

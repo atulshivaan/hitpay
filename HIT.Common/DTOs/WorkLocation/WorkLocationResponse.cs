@@ -15,5 +15,6 @@ namespace HIT.Common.DTOs.WorkLocation
         public string State { get; set; } = string.Empty;
         public string City { get; set; } = string.Empty;
         public string PinCode { get; set; } = string.Empty;
+        public int CompanyId { get; set; }
     }
 }

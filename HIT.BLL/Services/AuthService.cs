@@ -1,4 +1,5 @@
 ﻿using BCrypt.Net;
+using DocumentFormat.OpenXml.Spreadsheet;
 using HIT.BLL.Interfaces;
 using HIT.Common.DTOs;
 using HIT.Common.DTOs.Auth;
@@ -6,8 +7,15 @@ using HIT.Common.DTOs.Employee;
 using HIT.Common.Helpers;
 using HIT.Common.Interfaces;
 using HIT.DAL.Interfaces;
+using HIT.DAL.Interfaces.ModuleMaster;
 using HIT.DAL.Models;
+using HIT.DAL.Models.EmployeeEntity;
+using HIT.DAL.Repositories;
+using Microsoft.AspNetCore.Http;
+using System.Reflection;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using Twilio.Jwt.AccessToken;
 
 namespace HIT.BLL.Services
 {
@@ -20,6 +28,11 @@ namespace HIT.BLL.Services
         private readonly ISmsService _smsService;
         private readonly ICloudinaryService _cloudinaryService;
         private readonly ITokenManager _tokenManager;
+        private readonly GeoLocationService _geoService;
+        private readonly IHttpContextAccessor _httpContext;
+        private readonly IModuleRepository _moduleRepo;
+        private readonly IPermissionRepository _permissionRepo;
+
         private const string PhonePattern = @"^[6-9]\d{9}$";
         private const string PhoneWithCountryCodePattern = @"^\+91[6-9]\d{9}$";
         private const string EmailPattern = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
@@ -31,6 +44,12 @@ namespace HIT.BLL.Services
             IEmailService emailService,
             ISmsService smsService,
             ICloudinaryService cloudinaryService,
+            GeoLocationService geoService,
+            IHttpContextAccessor httpContext,
+             IModuleRepository moduleRepo,           
+    IPermissionRepository permissionRepo ,   
+
+
             ITokenManager tokenManager)
         {
             _userRepo = userRepo;
@@ -40,6 +59,11 @@ namespace HIT.BLL.Services
             _smsService = smsService;
             _cloudinaryService = cloudinaryService;
             _tokenManager = tokenManager;
+            _geoService = geoService;
+            _httpContext = httpContext;
+            _moduleRepo = moduleRepo;               
+            _permissionRepo = permissionRepo;     
+
         }
 
         public async Task<SignupResponse> SignupAsync(SignupRequest request)
@@ -72,6 +96,7 @@ namespace HIT.BLL.Services
             };
 
             var createdUser = await _userRepo.CreateUserAsync(newUser);
+          
             await _userRepo.SaveTrialAsync(new UserTrial
             {
                 UserId = createdUser.UserId,
@@ -163,9 +188,11 @@ namespace HIT.BLL.Services
 
             user.IsVerified = true;
             await _userRepo.UpdateUserAsync(user);
+            await GrantAllPermissionsForUserAsync(user.UserId, user.CompanyId ?? 0);
 
             var token = _tokenHelper.GenerateJwt(user);
             var refreshToken = await _tokenManager.GenerateAndSaveRefreshToken(user.UserId);
+           
 
             return new AuthResponse
             {
@@ -180,7 +207,8 @@ namespace HIT.BLL.Services
                 },
                 Token = token,
                 RefreshToken = refreshToken.Token,
-                Message = "OTP verified and user activated."
+                Message = "OTP verified and user activated.",
+               
             };
         }
 
@@ -449,6 +477,250 @@ namespace HIT.BLL.Services
             }
 
             return new BaseResponse { Message = "OTP resent successfully." };
+        }
+
+        public async Task<BaseResponse> SetupEmployeePasswordAsync(SetupPasswordRequest request)
+        {
+            Console.WriteLine("🔹 [Service] SetupEmployeePasswordAsync() STARTED");
+
+            // Step 1: Validate inputs
+            if (string.IsNullOrEmpty(request.Token) || string.IsNullOrEmpty(request.NewPassword))
+            {
+                Console.WriteLine("❌ Missing token or password.");
+                throw new Exception("Token and password are required.");
+            }
+
+            // Step 2: Decrypt token
+            string decryptedJson;
+            try
+            {
+                Console.WriteLine($"🔹 Decrypting token: {request.Token}");
+                decryptedJson = AesEncryptionHelper.DecryptQueryString(request.Token);
+                Console.WriteLine($"✅ Token decrypted: {decryptedJson}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"❌ Token decryption failed: {ex.Message}");
+                throw new Exception("Invalid token.");
+            }
+
+            // Step 3: Deserialize payload
+            SetupPasswordPayload? payload;
+            try
+            {
+                payload = JsonSerializer.Deserialize<SetupPasswordPayload>(decryptedJson);
+                if (payload == null)
+                    throw new Exception("Payload is null after deserialization.");
+
+                Console.WriteLine($"✅ Payload parsed: EmployeeId={payload.EmployeeId}, Expiry={payload.Expiry}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"❌ Payload parsing failed: {ex.Message}");
+                throw new Exception("Failed to parse token.");
+            }
+
+            // Step 4: Check expiry
+            if (payload.Expiry < DateTime.UtcNow)
+            {
+                Console.WriteLine($"❌ Token expired at {payload.Expiry}, now={DateTime.UtcNow}");
+                throw new Exception("Setup link has expired.");
+            }
+
+            // Step 5: Hash password
+            try
+            {
+                Console.WriteLine("🔹 Hashing password...");
+                var hashedPassword = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+
+                // Step 6: Save to DB
+                Console.WriteLine($"🔹 Saving password for EmployeeId={payload.EmployeeId}...");
+                await _userRepo.SavePasswordAsync(payload.EmployeeId, hashedPassword);
+                Console.WriteLine("✅ Password saved successfully.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"❌ Failed to save password: {ex.Message}");
+                throw;
+            }
+
+            Console.WriteLine("✅ [Service] SetupEmployeePasswordAsync() COMPLETED");
+            return new BaseResponse { Message = "Password set successfully." };
+        }
+        public async Task<EmployeeLoginResponse?> EmployeeLoginAsync(EmployeeLoginRequest request)
+        {
+            var employee = await _userRepo.GetByEmailAsync(request.Email);
+
+            if (employee == null)
+                return null;
+
+            if (!BCrypt.Net.BCrypt.Verify(request.Password, employee.PasswordHash))
+                return null;
+
+            // ✅ get the EmployeeLogin row for this employee
+            var employeeLogin = await _userRepo.GetEmployeeLoginByEmployeeIdAsync(employee.EmployeeId);
+            if (employeeLogin == null)
+            {
+                employeeLogin = await _userRepo.CreateEmployeeLoginAsync(new EmployeeLogin
+                {
+                    EmployeeId = employee.EmployeeId,
+                    FullName = employee.FullName,
+                    Email = employee.Email,
+                    PasswordHash = employee.PasswordHash,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow,
+                    CompanyId = employee.CompanyId
+                });
+            }
+
+            // ✅ Grab client IP from HttpContext
+            var ipAddress = _httpContext.HttpContext?.Connection?.RemoteIpAddress?.ToString();
+
+            // ✅ Get latitude/longitude using helper
+            var (lat, lon) = await _geoService.GetLocationFromIp(ipAddress);
+
+            // ✅ Save login location with EmployeeLoginId
+            var loginLocation = new EmployeeLoginLocation
+            {
+                EmployeeLoginId = employeeLogin.Id,
+                Latitude = lat,
+                Longitude = lon,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _userRepo.SaveEmployeeLoginLocationAsync(loginLocation);
+
+            // ✅ Generate token with coordinates included
+            return new EmployeeLoginResponse
+            {
+                EmployeeId = employee.EmployeeId,
+                FullName = employee.FullName,
+                Email = employee.Email,
+                Token = _tokenHelper.GenerateEmployeeJwt(
+                    employee.EmployeeId,
+                    employee.FullName,
+                    employee.Email,
+                    employee.CompanyId,
+                    lat,
+                    lon
+                ),
+                Message = "Login successful.",
+                Latitude = lat,
+                Longitude = lon
+            };
+        }
+
+        public async Task<EmployeeLogin?> GetByWorkEmailAsync(string workEmail)
+        {
+            return await _userRepo.GetByWorkEmailAsync(workEmail);
+        }
+
+
+        public async Task<IEnumerable<UserDTO>> GetAllUsersAsync()
+        {
+            var users = await _userRepo.GetAllUsersAsync(); // make sure CompanyId is selected
+            return users.Select(u => new UserDTO
+            {
+                UserId = u.UserId,
+                Name = u.Name,
+                EmailOrPhone = u.EmailOrPhone,
+                Role = u.Role,
+                IsVerified = u.IsVerified,
+                CreatedAt = u.CreatedAt,
+                ProfileImageUrl = u.ImageUrl, // optional
+                CompanyId = u.CompanyId       // make sure this field exists in your DB model
+            });
+        }
+
+
+        private async Task GrantAllPermissionsForUserAsync(int userId, int companyId)
+        {
+            if (companyId == null || companyId == 0)
+                return; // skip until company is created
+            // 1. Get all modules of the company
+            var modules = await _moduleRepo.GetAllAsync(companyId);
+
+            // 2. For each module, insert a Permission record with full access
+            foreach (var module in modules)
+            {
+                var permission = new Permission
+                {
+                    AdminUserId = userId,
+                    ModuleId = module.ModuleId,
+                    CanView = true,
+                    CanCreate = true,
+                    CanEdit = true,
+                    CanDelete = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                await _permissionRepo.CreateAsync(permission);
+            }
+        }
+
+
+        public async Task<UserWithEmployeesDTO?> GetAllEmployeesByUserIdAsync(int userId)
+        {
+            var jsonResult = await _userRepo.GetAllEmployeeByUserId(userId);
+
+            if (string.IsNullOrWhiteSpace(jsonResult) || jsonResult == "{}")
+                return null;
+
+            try
+            {
+                using var doc = JsonDocument.Parse(jsonResult);
+                var root = doc.RootElement;
+
+                var userDto = new UserWithEmployeesDTO
+                {
+                    UserId = root.GetProperty("UserId").GetInt32(),
+                    UserName = root.GetProperty("UserName").GetString() ?? string.Empty,
+                    Employees = new List<EmployeeDTO>()
+                };
+
+                if (root.TryGetProperty("Employees", out var employeesJson) && employeesJson.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var empJson in employeesJson.EnumerateArray())
+                    {
+                        userDto.Employees.Add(new EmployeeDTO
+                        {
+                            EmployeeId = empJson.GetProperty("EmployeeId").GetInt32(),
+                            EmployeeName = empJson.GetProperty("EmployeeName").GetString() ?? string.Empty
+                        });
+                    }
+                }
+
+                return userDto;
+            }
+            catch
+            {
+                return null; // optional: log error
+            }
+        }
+
+
+        // Simple fix: close objects/arrays if truncated
+        private string AutoFixJson(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return "{}";
+
+            json = json.Trim();
+
+            // Ensure root object starts with { and ends with }
+            if (!json.StartsWith("{")) json = "{" + json;
+            if (!json.EndsWith("}")) json = json + "}";
+
+            // Ensure Employees array exists and is closed
+            int empIndex = json.IndexOf("\"Employees\":");
+            if (empIndex >= 0)
+            {
+                int arrStart = json.IndexOf("[", empIndex);
+                int arrEnd = json.LastIndexOf("]", empIndex);
+                if (arrStart >= 0 && arrEnd < arrStart)
+                    json += "]"; // close array if missing
+            }
+
+            return json;
         }
     }
 }

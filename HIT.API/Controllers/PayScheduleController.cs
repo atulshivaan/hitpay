@@ -1,6 +1,7 @@
 ﻿using HIT.BLL.Interfaces;
 using HIT.BLL.Services;
 using HIT.Common.DTOs.PaySchedule;
+using HIT.DAL.Models;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HIT.API.Controllers
@@ -60,14 +61,49 @@ namespace HIT.API.Controllers
             if (!success) return NotFound(new { Message = "Pay Schedule not found or delete failed" });
             return Ok(new { Message = "Pay Schedule deleted" });
         }
-        [HttpPost("import")]
+        [HttpPost("pay-importley")]
         public async Task<IActionResult> ImportFromExcel(IFormFile file)
         {
             if (file == null || file.Length == 0)
                 return BadRequest("File is empty.");
 
-            var result = await _importExportService.ImportAsync(file.OpenReadStream());
-            return Ok(new { Message = "Pay Schedules imported", Count = result.Count });
+            Console.WriteLine("📥 Import started: " + file.FileName);
+
+            List<PaySchedule> importedData;
+            try
+            {
+                using var stream = file.OpenReadStream();
+
+                // Debug: peek into the first few bytes of the file
+                byte[] buffer = new byte[Math.Min(256, file.Length)];
+                await stream.ReadAsync(buffer, 0, buffer.Length);
+                Console.WriteLine($"File preview (first {buffer.Length} bytes): {BitConverter.ToString(buffer)}");
+
+                // Reset stream position before passing to service
+                stream.Position = 0;
+
+                importedData = await _importExportService.ImportAsync(stream);
+
+                // Debug: print each row imported
+                for (int i = 0; i < importedData.Count; i++)
+                {
+                    var item = importedData[i];
+                    Console.WriteLine($"Row {i + 1}:");
+                    foreach (var prop in item.GetType().GetProperties())
+                    {
+                        Console.WriteLine($"  {prop.Name}: '{prop.GetValue(item)}'");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("❌ Import failed: " + ex);
+                throw;
+            }
+
+            Console.WriteLine($"✅ Total rows imported: {importedData.Count}");
+
+            return Ok(new { Message = "Pay Schedules imported", Count = importedData.Count });
         }
 
         [HttpGet("export")]

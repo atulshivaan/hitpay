@@ -12,5 +12,6 @@ namespace HIT.Common.DTOs.Auth
         public string Token { get; set; } = string.Empty;
         public string Message { get; set; } = string.Empty;
         public string? RefreshToken { get; set; }
+      
     }
 }

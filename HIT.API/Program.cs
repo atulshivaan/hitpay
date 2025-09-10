@@ -1,14 +1,85 @@
-﻿using HIT.API.Middleware;
+﻿using DocumentFormat.OpenXml.Office2016.Drawing.ChartDrawing;
+using HIT.API.Middleware;
 using HIT.BLL.Interfaces;
+using HIT.BLL.Interfaces.AdvancePay;
+using HIT.BLL.Interfaces.ApprovalEngine;
+using HIT.BLL.Interfaces.ApprovalMaster;
+using HIT.BLL.Interfaces.Attendance;
+using HIT.BLL.Interfaces.BankDetailss;
+using HIT.BLL.Interfaces.Company;
+using HIT.BLL.Interfaces.Employee;
+using HIT.BLL.Interfaces.EmployeeLeave;
+using HIT.BLL.Interfaces.EmployeeSalarySlip;
+using HIT.BLL.Interfaces.ModuleMaster;
+using HIT.BLL.Interfaces.Policy;
+using HIT.BLL.Interfaces.Policy.AttendancePolicy;
+using HIT.BLL.Interfaces.Policy.Compliance;
+using HIT.BLL.Interfaces.Policy.Late_Policy;
+using HIT.BLL.Interfaces.Policy.Work_Type;
+using HIT.BLL.Interfaces.RoleListMaster;
+using HIT.BLL.Interfaces.Salary;
+using HIT.BLL.Interfaces.StatusMaster;
 using HIT.BLL.Services;
+using HIT.BLL.Services.AdvancePay;
+using HIT.BLL.Services.ApprovalEngine;
+using HIT.BLL.Services.ApprovalMaster;
+using HIT.BLL.Services.Attendance;
+using HIT.BLL.Services.BankDetailss;
+using HIT.BLL.Services.Company;
+using HIT.BLL.Services.EmployeeLeave;
+using HIT.BLL.Services.EmployeeSalarySlip;
+using HIT.BLL.Services.ModuleMaster;
+using HIT.BLL.Services.Policy;
+using HIT.BLL.Services.Policy.AttendancePolicy;
+using HIT.BLL.Services.Policy.Compliance;
+using HIT.BLL.Services.Policy.LatePolicy;
+using HIT.BLL.Services.Policy.Work_Type;
+using HIT.BLL.Services.RoleListMaster;
+using HIT.BLL.Services.Salary;
+using HIT.BLL.Services.StatusMaster;
 using HIT.Common.Helpers;
 using HIT.Common.Interfaces;
 using HIT.Common.Models;
 using HIT.DAL.db;
 using HIT.DAL.Interfaces;
+using HIT.DAL.Interfaces.AdvancePay;
+using HIT.DAL.Interfaces.ApplyLeave;
+using HIT.DAL.Interfaces.ApprovalEngine;
+using HIT.DAL.Interfaces.Attendance;
+using HIT.DAL.Interfaces.BankDetailss;
+using HIT.DAL.Interfaces.Company;
+using HIT.DAL.Interfaces.EmployeeAdditional;
+using HIT.DAL.Interfaces.EmployeeSalarySlip;
+using HIT.DAL.Interfaces.ModuleMaster;
+using HIT.DAL.Interfaces.Policy;
+using HIT.DAL.Interfaces.Policy.AttendancePolicy;
+using HIT.DAL.Interfaces.Policy.Compliance;
+using HIT.DAL.Interfaces.Policy.LatePolicy;
+using HIT.DAL.Interfaces.Policy.Work_Type;
+using HIT.DAL.Interfaces.RoleListMaster;
+using HIT.DAL.Interfaces.Salary;
+using HIT.DAL.Interfaces.StatusMaster;
 using HIT.DAL.Models;
 using HIT.DAL.Repositories;
+using HIT.DAL.Repositories.AdvancePay;
+using HIT.DAL.Repositories.ApplyLeave;
+using HIT.DAL.Repositories.ApprovalEngine;
+using HIT.DAL.Repositories.Attendance;
+using HIT.DAL.Repositories.BankDetailss;
+using HIT.DAL.Repositories.Company;
+using HIT.DAL.Repositories.EmployeeAdditional;
+using HIT.DAL.Repositories.EmployeeSalarySlip;
+using HIT.DAL.Repositories.ModuleMaster;
+using HIT.DAL.Repositories.Policy;
+using HIT.DAL.Repositories.Policy.AttendancePolicy;
+using HIT.DAL.Repositories.Policy.Compliance;
+using HIT.DAL.Repositories.Policy.LatePolicy;
+using HIT.DAL.Repositories.Policy.Work_Type;
+using HIT.DAL.Repositories.RoleListMaster;
+using HIT.DAL.Repositories.Salary;
+using HIT.DAL.Repositories.StatusMaster;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -27,6 +98,8 @@ Console.WriteLine("🧠 Using DB Connection: " + connStr);
 // ✅ 1. EF Core DbContext
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(connStr));
+// Initialize the connection helper
+DbContextHelper.Initialize(builder.Configuration);
 
 // ✅ 2. Config Bindings
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("EmailSettings"));
@@ -48,8 +121,6 @@ builder.Services.AddScoped<IPermissionService, PermissionService>();
 builder.Services.AddScoped<IEmployeeRepository, EmployeeRepository>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 
-builder.Services.AddScoped<IEmployeeLoginRepository, EmployeeLoginRepository>();
-builder.Services.AddScoped<IEmployeeAuthService, EmployeeAuthService>();
 
 builder.Services.AddScoped<IDepartmentRepository, DepartmentRepository>();
 builder.Services.AddScoped<IDepartmentService, DepartmentService>();
@@ -67,6 +138,120 @@ builder.Services.AddScoped<IWorkLocationService, WorkLocationService>();
 builder.Services.AddScoped<IShiftRepository, ShiftRepository>();
 builder.Services.AddScoped<IShiftService, ShiftService>();
 builder.Services.AddScoped<ITokenManager, TokenManager>();
+
+builder.Services.AddScoped<IOrgComponentConfigService, OrgComponentConfigService>();
+builder.Services.AddScoped<IOrgComponentConfigRepository, OrgComponentConfigRepository>();
+builder.Services.AddScoped<IAttendanceService, AttendanceService>();
+builder.Services.AddScoped<IAttendanceRepository, AttendanceRepository>();
+
+builder.Services.AddScoped<ISalaryService, SalaryService>();
+builder.Services.AddScoped<ISalaryRepository, SalaryRepository>();
+
+
+builder.Services.AddScoped<IPersonalDetailsService, PersonalDetailsService>();
+builder.Services.AddScoped<IPersonalDetailsRepository, PersonalDetailsRepository>();
+
+// Weekend Policy Master
+builder.Services.AddScoped<IWeekendPolicyMasterRepository, WeekendPolicyMasterRepository>();
+builder.Services.AddScoped<IWeekendPolicyService, WeekendPolicyService>();
+
+// Weekend Policy Mapping
+builder.Services.AddScoped<IWeekendPolicyMappingRepository, WeekendPolicyMappingRepository>();
+builder.Services.AddScoped<IWeekendPolicyMappingService, WeekendPolicyMappingService>();
+
+builder.Services.AddScoped<IHolidayListService, HolidayListService>();
+builder.Services.AddScoped<IHolidayListRepository, HolidayListRepository>();
+
+
+builder.Services.AddScoped<ILeaveTypeRepository, LeaveTypeRepository>();
+builder.Services.AddScoped<ILeaveTypeService, LeaveTypeService>();
+
+builder.Services.AddScoped<IComplianceService, ComplianceService>();
+builder.Services.AddScoped<IComplianceRepository, ComplianceRepository>();
+
+builder.Services.AddScoped<IComplianceRuleDetailService, ComplianceRuleDetailService>();
+builder.Services.AddScoped<IComplianceRuleDetailRepository, ComplianceRuleDetailRepository>();
+
+
+builder.Services.AddScoped<IOTRateSlabMasterService, OTRateSlabMasterService>();
+builder.Services.AddScoped<IOTRateSlabMasterRepository, OTRateSlabMasterRepository>();
+
+builder.Services.AddScoped<IOTRateSlabAssignmentRuleRepository , OTRateSlabAssignmentRuleRepository>();
+builder.Services.AddScoped<IOTRateSlabAssignmentRuleService, OTRateSlabAssignmentRuleService>();
+
+builder.Services.AddScoped<IPaymentAdjustmentService, PaymentAdjustmentService>();
+builder.Services.AddScoped<IPaymentAdjustmentRepository, PaymentAdjustmentRepository>();
+
+builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<ICategoryMasterRepository, CategoryRepository>();
+
+builder.Services.AddScoped<IEmploymentTypeMasterService, EmploymentTypeMasterService>();
+builder.Services.AddScoped<IEmploymentTypeMasterRepository, EmploymentTypeMasterRepository>();
+
+builder.Services.AddScoped<IWorkNatureMasterService, WorkNatureMasterService>();
+builder.Services.AddScoped<IWorkNatureMasterRepository, WorkNatureMasterRepository>();
+
+builder.Services.AddScoped<IWorkTypeMasterService, WorkTypeMasterService>();
+builder.Services.AddScoped<IWorkTypeMasterRepository, WorkTypeMasterRepository>();
+
+builder.Services.AddScoped<ILatePolicyRepository, LatePolicyRepository>();
+builder.Services.AddScoped<ILatePolicyService, LatePolicyService>();
+
+builder.Services.AddScoped<IAttendancePolicyRepository, AttendancePolicyRepository>();
+builder.Services.AddScoped<IAttendancePolicyService, AttendancePolicyService>();
+
+
+builder.Services.AddScoped<IEmployeeSalarySlipRepository, EmployeeSalarySlipRepository>();
+builder.Services.AddScoped<IEmployeeSalarySlipservice,EmployeeSalarySlipservice>();
+
+
+builder.Services.AddScoped<ICompanyService, CompanyService>();
+builder.Services.AddScoped<ICompanyRepository,CompanyRepository>();
+
+builder.Services.AddScoped<IRoleService, RoleService>();
+builder.Services.AddScoped<IRoleRepository, RoleRepository>();
+
+builder.Services.AddScoped<IEmployeeRoleMappingService, EmployeeRoleMappingService>();
+builder.Services.AddScoped<IEmployeeRoleMappingRepository, EmployeeRoleMappingRepository>();
+builder.Services.AddScoped<IEmployeeLeaveRepository, EmployeeLeaveRepository>();
+builder.Services.AddScoped<IEmployeeLeaveService, EmployeeLeaveService>();
+
+
+builder.Services.AddScoped<IUserRoleMappingRepository, UserRoleMappingRepository>();
+builder.Services.AddScoped<IUserRoleMappingService, UserRoleMappingService>();
+
+builder.Services.AddScoped<IStatusMasterService, StatusMasterService>();
+builder.Services.AddScoped<IStatusMasterRespository, StatusMasterRespository>();
+
+builder.Services.AddScoped<IRequestTypeMasterRepository, RequestTypeMasterRepository>();
+builder.Services.AddScoped<IRequestTypeMasterService, RequestTypeMasterService>();
+
+builder.Services.AddScoped<IGenericRequestRepository, GenericRequestRepository>();
+builder.Services.AddScoped<IGenericRequestService, GenericRequestService>();
+
+builder.Services.AddScoped<IApprovalMasterRepository, ApprovalMasterRepository>();
+builder.Services.AddScoped<IApprovalMasterService, ApprovalMasterService>();
+
+builder.Services.AddScoped<IApprovalRuleRoleRespository, ApprovalRuleRoleRepository>();
+builder.Services.AddScoped<IApprovalRuleRoleService, ApprovalRuleRoleService>();
+
+builder.Services.AddScoped<IApprovalRuleService, ApprovalRuleService>();
+builder.Services.AddScoped<IApprovalRuleRepository, ApprovalRuleRepository>();
+
+
+builder.Services.AddScoped< IBankDetailService, BankDetailService > ();
+builder.Services.AddScoped<IBankDetailsRepository, BankDetailsRepository>();
+builder.Services.AddScoped<IModuleRepository, ModuleRepository>();
+builder.Services.AddScoped<IModuleService, ModuleService>();
+
+builder.Services.AddScoped<IAdvancePaymenService, AdvancePaymentService>();
+builder.Services.AddScoped<IAdvancePaymentRepository, AdvancePaymentRepository>();
+
+
+builder.Services.AddHttpClient<GeoLocationService>();
+builder.Services.AddHttpContextAccessor();
+
+
 
 // ✅ 4. Dapper connection
 builder.Services.AddScoped<IDbConnection>(sp =>
@@ -88,7 +273,27 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(key),
-            RoleClaimType = ClaimTypes.Role
+            RoleClaimType = ClaimTypes.Role,
+            NameClaimType = ClaimTypes.NameIdentifier
+        };
+
+        // Map CompanyId from JWT to HttpContext.User
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = ctx =>
+            {
+                var companyIdClaim = ctx.Principal?.Claims.FirstOrDefault(
+                    c => c.Type == "CompanyId" || c.Type.EndsWith("/CompanyId")
+                );
+                if (companyIdClaim != null)
+                {
+                    var claimsIdentity = (ClaimsIdentity)ctx.Principal.Identity!;
+                    // Avoid duplicate claim
+                    if (!claimsIdentity.HasClaim(c => c.Type == "CompanyId"))
+                        claimsIdentity.AddClaim(new Claim("CompanyId", companyIdClaim.Value));
+                }
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -108,11 +313,12 @@ builder.Services.AddMemoryCache();
 var encryptionKey = builder.Configuration["Encryption:AesKey"];
 AesEncryptionHelper.Initialize(encryptionKey);
 
-builder.Services.AddControllers().AddJsonOptions(options =>
-{
-    options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
-});
-
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
+        options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    });
 // ✅ 7. Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -143,8 +349,12 @@ builder.Services.AddSwaggerGen(c =>
         }
     });
 });
-
+builder.Services.AddHttpContextAccessor();
 var app = builder.Build();
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
 
 // ✅ 8. DB Ensure (ONLY create if doesn't exist — no delete!)
 if (app.Environment.IsDevelopment())

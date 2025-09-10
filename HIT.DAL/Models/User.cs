@@ -16,6 +16,10 @@ namespace HIT.DAL.Models
         public bool IsVerified { get; set; } = false;
         public ICollection<RefreshToken>? RefreshTokens { get; set; }
         public string? ImageUrl { get; set; }
-      // public IFormFile? ProfileImage { get; set; }
+        // public IFormFile? ProfileImage { get; set; }
+        public int? CompanyId { get; set; }
+        public double Latitude { get; set; }
+        public double Longitude { get; set; }
+
     }
 }

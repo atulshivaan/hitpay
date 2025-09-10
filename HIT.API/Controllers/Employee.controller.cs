@@ -3,6 +3,7 @@ using HIT.Common.DTOs.Employee;
 using HIT.Common.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using System.Security.Claims;
 
 namespace HIT.API.Controllers
@@ -120,6 +121,27 @@ namespace HIT.API.Controllers
             return result ? Ok("Deleted successfully.") : NotFound("Employee not found.");
         }
 
+        [HttpGet("export")]
+        public async Task<IActionResult> ExportEmployees()
+        {
+            var fileContent = await _employeeService.ExportEmployeesAsync();
+            return File(fileContent,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "Employees.xlsx");
+        }
+
+        [HttpPost("importley")]
+        public async Task<IActionResult> ImportEmployees(IFormFile file)
+        {
+            if (file == null || file.Length == 0)
+                return BadRequest("No file uploaded.");
+
+            using var stream = file.OpenReadStream();
+            var summary = await _employeeService.ImportEmployeesAsync(stream);
+            return Ok(summary);
+        }
+
+
         // ✅ Permission Helper
         private async Task<bool> HasPermission(int userId, string module, PermissionType type)
         {
@@ -156,6 +178,7 @@ namespace HIT.API.Controllers
         private int GetCurrentUserId()
         {
             var claim = User.FindFirst(ClaimTypes.NameIdentifier);
+            Console.WriteLine($"Claim value: {claim?.Value}");
             return claim != null ? int.Parse(claim.Value) : 0;
         }
     }

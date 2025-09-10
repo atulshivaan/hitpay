@@ -10,7 +10,7 @@ namespace HIT.BLL.Interfaces
 {
     public interface IPermissionService
     {
-        Task<int> CreateOrUpdateAsync(PermissionRequest request);
+        Task<PermissionResponse> CreateOrUpdateAsync(PermissionRequest request);
         Task<List<PermissionResponse>> GetByAdminAsync(int adminUserId);
     }
 }

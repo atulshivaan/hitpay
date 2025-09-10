@@ -5,6 +5,7 @@ using HIT.Common.Helpers;
 using Microsoft.AspNetCore.Mvc;
 using HIT.DAL.Models;
 
+
 namespace HIT.API.Controllers
 {
     [ApiController]
@@ -53,37 +54,50 @@ namespace HIT.API.Controllers
             return Ok(list);
         }
 
-        // ✏️ Update
+        // ✏️ Update department by ID
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(int id, [FromBody] DepartmentRequest request)
         {
-            var success = await _service.UpdateAsync(id, request);
-            return success ? Ok("Updated") : NotFound();
+            if (request == null || string.IsNullOrWhiteSpace(request.Name))
+                return BadRequest("Invalid request. Department name is required.");
+
+            var result = await _service.UpdateAsync(id, request);
+
+            if (result)
+                return Ok("✅ Department updated successfully.");
+
+            return NotFound($"❌ Department with ID {id} not found or update failed.");
         }
 
         // ❌ Delete
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
-            var success = await _service.DeleteAsync(id);
-            return success ? Ok("Deleted") : NotFound();
+            try
+            {
+                var deleted = await _service.DeleteAsync(id);
+                if (deleted)
+                    return Ok($"✅ Department with ID {id} deleted successfully.");
+
+                return NotFound($"❌ Department with ID {id} not found.");
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"💥 Internal error: {ex.Message}");
+            }
         }
         [HttpGet("export")]
-        public async Task<IActionResult> ExportToExcel()
+        public async Task<IActionResult> ExportDepartments()
         {
             var data = await _service.GetAllAsync();
+            var bytes = await _service.ExportToExcelBytesAsync(data);
 
-            if (data == null || !data.Any())
-                return NotFound("No departments found.");
-
-            var file = ExcelHelper.ExportToExcel(data, "Departments");
-
-            return File(file,
+            return File(bytes,
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                $"Departments_{DateTime.UtcNow:yyyyMMddHHmmss}.xlsx");
+                "Departments.xlsx");
         }
 
-        [HttpPost("import")]
+        [HttpPost("importdept")]
         public async Task<IActionResult> ImportFromExcel(IFormFile file)
         {
             if (file == null || file.Length == 0)

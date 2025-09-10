@@ -28,6 +28,7 @@ namespace HIT.DAL.Models
 
         [Required]
         public string PinCode { get; set; } = string.Empty;
+        public int CompanyId { get; set; }
     }
 }
 

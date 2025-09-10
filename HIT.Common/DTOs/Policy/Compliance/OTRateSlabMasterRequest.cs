@@ -1,0 +1,29 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace HIT.Common.DTOs.Policy.Compliance
+{
+    public class OTRateSlabMasterRequest
+    {
+        
+        public int ComplianceId { get; set; }
+        public decimal FromHours { get; set; }
+        public decimal ToHours { get; set; }
+        public decimal RatePerHour { get; set; }
+        public string RateType { get; set; }
+        public decimal? MultiplierValue { get; set; }
+        public int? GraceMinutesBeforeOT { get; set; }
+        public DateTime EffectiveFrom { get; set; }
+        public DateTime? EffectiveTo { get; set; }
+        public int? SpecialAllowancePolicyId { get; set; }
+        public int? BonusPolicyId { get; set; }
+        public string CalculationFormula { get; set; }
+        public string AdditionalMetadataJson { get; set; }
+        public bool IsEnabled { get; set; }
+        public string Notes { get; set; }
+        public int? CreatedBy { get; set; }
+    }
+}

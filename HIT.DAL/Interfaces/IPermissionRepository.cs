@@ -12,6 +12,7 @@ namespace HIT.DAL.Interfaces
         Task<int> CreateAsync(Permission permission);
         Task<bool> UpdateAsync(Permission permission);
         Task<List<Permission>> GetByAdminIdAsync(int adminUserId);
-        Task<Permission?> GetByAdminIdAndModuleAsync(int adminUserId, string moduleName);
+        Task<Permission?> GetByAdminIdAndModuleAsync(int adminUserId, int moduleId);
+        
     }
 }

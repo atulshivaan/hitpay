@@ -1,12 +1,13 @@
 ﻿using HIT.BLL.Interfaces;
 using HIT.Common.DTOs.Department;
+using HIT.Common.Helpers;
+using HIT.Common.Interfaces;
 using HIT.DAL.Interfaces;
 using HIT.DAL.Models;
-using HIT.DAL.Repositories;
+using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace HIT.BLL.Services
@@ -14,41 +15,57 @@ namespace HIT.BLL.Services
     public class DepartmentService : IDepartmentService
     {
         private readonly IDepartmentRepository _repo;
+        private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly ITokenHelper _tokenHelper;
 
-        public DepartmentService(IDepartmentRepository repo)
+        public DepartmentService(IDepartmentRepository repo, IHttpContextAccessor httpContextAccessor, ITokenHelper tokenHelper)
         {
             _repo = repo;
+            _httpContextAccessor = httpContextAccessor;
+            _tokenHelper = tokenHelper;
+        }
+
+        private int GetCurrentCompanyId()
+        {
+            var companyId = _tokenHelper.GetCompanyIdFromHttpContext(_httpContextAccessor.HttpContext);
+            if (!companyId.HasValue)
+                throw new UnauthorizedAccessException("Company context missing");
+            return companyId.Value;
         }
 
         public async Task<int> CreateAsync(DepartmentRequest request)
         {
+            var companyId = GetCurrentCompanyId();
             var dept = new Department
             {
                 Name = request.Name,
                 Description = request.Description,
                 AdminUserId = request.AdminUserId
             };
-            return await _repo.CreateAsync(dept);
+            return await _repo.CreateAsync(dept, companyId);
         }
 
         public async Task<bool> UpdateAsync(int id, DepartmentRequest request)
         {
+            var companyId = GetCurrentCompanyId();
             var dept = new Department
             {
                 Name = request.Name,
                 Description = request.Description
             };
-            return await _repo.UpdateAsync(id, dept);
+            return await _repo.UpdateAsync(id, dept, companyId);
         }
 
         public async Task<bool> DeleteAsync(int id)
         {
-            return await _repo.DeleteAsync(id);
+            var companyId = GetCurrentCompanyId();
+            return await _repo.DeleteAsync(id, companyId);
         }
 
         public async Task<DepartmentResponse?> GetByIdAsync(int id)
         {
-            var dept = await _repo.GetByIdAsync(id);
+            var companyId = GetCurrentCompanyId();
+            var dept = await _repo.GetByIdAsync(id, companyId);
             return dept == null ? null : new DepartmentResponse
             {
                 Id = dept.Id,
@@ -60,7 +77,8 @@ namespace HIT.BLL.Services
 
         public async Task<List<DepartmentResponse>> GetAllAsync()
         {
-            var list = await _repo.GetAllAsync();
+            var companyId = GetCurrentCompanyId();
+            var list = await _repo.GetAllAsync(companyId);
             return list.Select(d => new DepartmentResponse
             {
                 Id = d.Id,
@@ -69,20 +87,18 @@ namespace HIT.BLL.Services
                 AdminUserId = d.AdminUserId
             }).ToList();
         }
-
-        public async Task<int[]> CreateBulkAsync(List<DepartmentRequest> requests)
+        public async Task<List<int>> CreateBulkAsync(List<DepartmentRequest> requests)
         {
-            var departments = requests.Select(r => new Department
+            var ids = new List<int>();
+            foreach (var req in requests)
             {
-                Name = r.Name,
-                Description = r.Description,
-                AdminUserId = r.AdminUserId
-            }).ToList();
-
-            return await _repo.BulkInsertAsync(departments);
+                ids.Add(await CreateAsync(req));
+            }
+            return ids;
         }
         public async Task BulkInsertAsync(List<DepartmentRequest> departmentRequests)
         {
+            var companyId = GetCurrentCompanyId();
             var departments = departmentRequests.Select(d => new Department
             {
                 Name = d.Name,
@@ -90,8 +106,12 @@ namespace HIT.BLL.Services
                 AdminUserId = d.AdminUserId
             }).ToList();
 
-            await _repo.BulkInsertAsync(departments);
+            await _repo.BulkInsertAsync(departments, companyId);
         }
-       
+
+        public async Task<byte[]> ExportToExcelBytesAsync(List<DepartmentResponse> departments)
+        {
+            return await Task.FromResult(ExcelHelper.ExportToExcel(departments, "Departments"));
+        }
     }
 }

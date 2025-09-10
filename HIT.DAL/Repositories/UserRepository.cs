@@ -1,7 +1,12 @@
-﻿using HIT.DAL.db;
+﻿using Dapper;
+using DocumentFormat.OpenXml.Math;
+using HIT.DAL.db;
 using HIT.DAL.Interfaces;
 using HIT.DAL.Models;
+using HIT.DAL.Models.EmployeeEntity;
 using Microsoft.Data.SqlClient;
+
+using Microsoft.Data.SqlTypes; 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using System;
@@ -9,6 +14,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
+
 
 namespace HIT.DAL.Repositories
 {
@@ -49,7 +55,8 @@ namespace HIT.DAL.Repositories
                         PasswordHash = reader.GetString(reader.GetOrdinal("PasswordHash")),
                         Role = reader.GetString(reader.GetOrdinal("Role")),
                         IsVerified = reader.GetBoolean(reader.GetOrdinal("IsVerified")),
-                        CreatedAt = reader.GetDateTime(reader.GetOrdinal("CreatedAt"))
+                        CreatedAt = reader.GetDateTime(reader.GetOrdinal("CreatedAt")),
+                        CompanyId = reader.IsDBNull(reader.GetOrdinal("CompanyId"))? null : reader.GetInt32(reader.GetOrdinal("CompanyId"))
                     };
                 }
                 return null;
@@ -110,6 +117,70 @@ namespace HIT.DAL.Repositories
                 throw;
             }
         }
+        public async Task<User> CreateUserWithRolesAsync(User user)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+            using var transaction = conn.BeginTransaction();
+
+            try
+            {
+                // Step 1: Use default CompanyId if null (e.g., system placeholder)
+                int companyId = (user.CompanyId ?? 0) > 0 ? user.CompanyId.Value : 1;
+
+                // Step 2: Create User
+                using var cmd = new SqlCommand("usp_CreateUser1", conn, transaction)
+                {
+                    CommandType = CommandType.StoredProcedure
+                };
+                cmd.Parameters.AddWithValue("@Name", user.Name);
+                cmd.Parameters.AddWithValue("@EmailOrPhone", user.EmailOrPhone);
+                cmd.Parameters.AddWithValue("@PasswordHash", user.PasswordHash);
+                cmd.Parameters.AddWithValue("@Role", user.Role);
+                cmd.Parameters.AddWithValue("@IsVerified", user.IsVerified);
+                cmd.Parameters.AddWithValue("@CompanyId", companyId);
+                cmd.Parameters.AddWithValue("@CreatedAt", user.CreatedAt);
+                var userIdParam = new SqlParameter("@UserId", SqlDbType.Int) { Direction = ParameterDirection.Output };
+                cmd.Parameters.Add(userIdParam);
+
+                await cmd.ExecuteNonQueryAsync();
+                user.UserId = (int)userIdParam.Value;
+                user.CompanyId = companyId; // make sure object is updated
+
+                // Step 3: Ensure SuperAdmin exists for this company
+                string checkSuperAdmin = @"SELECT COUNT(1) FROM RoleList 
+                                   WHERE RoleName = 'SuperAdmin' AND CompanyId = @CompanyId";
+                int superAdminExists = await conn.ExecuteScalarAsync<int>(
+                    checkSuperAdmin, new { CompanyId = companyId }, transaction);
+
+                if (superAdminExists == 0)
+                {
+                    string insertSuperAdmin = @"
+            INSERT INTO RoleList (RoleName, CompanyId, Description, CreatedBy, CreatedAt)
+            VALUES ('SuperAdmin', @CompanyId, 'Full system access', @CreatedBy, GETDATE())";
+                    await conn.ExecuteAsync(insertSuperAdmin,
+                        new { CompanyId = companyId, CreatedBy = user.Name }, transaction);
+                }
+
+                // Step 4: Assign SuperAdmin to the new user
+                string assignRole = @"
+        INSERT INTO EmployeeRoleMapping (EmployeeId, RoleId, CompanyId, AssignedAt, AssignedBy, RoleName, EmployeeName)
+        SELECT @UserId, RoleId, @CompanyId, GETDATE(), @AssignedBy, 'SuperAdmin', @EmployeeName
+        FROM RoleList
+        WHERE RoleName = 'SuperAdmin' AND CompanyId = @CompanyId";
+                await conn.ExecuteAsync(assignRole,
+                    new { UserId = user.UserId, CompanyId = companyId, AssignedBy = user.Name, EmployeeName = user.Name }, transaction);
+
+                await transaction.CommitAsync();
+                return user;
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
+        }
+
 
         public async Task UpdateVerificationAsync(string emailOrPhone)
         {
@@ -462,5 +533,343 @@ namespace HIT.DAL.Repositories
                 return false;
             }
         }
+
+
+        public async Task<EmployeeLogin?> GetByEmployeeIdAsync(int employeeId)
+        {
+            EmployeeLogin? employeeLogin = null;
+
+            using (var connection = new SqlConnection(_connectionString))
+            {
+                await connection.OpenAsync();
+
+                using (var command = new SqlCommand("SELECT Id, FullName, WorkEmail, PortalAccessEnabled, CompanyId FROM Employees WHERE Id = @EmployeeId", connection))
+                {
+                    command.Parameters.AddWithValue("@EmployeeId", employeeId);
+
+                    using (var reader = await command.ExecuteReaderAsync())
+                    {
+                        if (await reader.ReadAsync())
+                        {
+                            employeeLogin = new EmployeeLogin
+                            {
+                                EmployeeId = reader.GetInt32(reader.GetOrdinal("Id")), // <-- maps from Employees.Id
+                                FullName = reader["FullName"] as string,
+                                Email = reader["WorkEmail"] as string, // <-- Employees table uses WorkEmail, not Email
+                                IsActive = reader.GetBoolean(reader.GetOrdinal("PortalAccessEnabled")),
+                                CompanyId = reader.GetInt32(reader.GetOrdinal("CompanyId"))
+                            };
+                        }
+                    }
+                }
+            }
+
+            return employeeLogin;
+        }
+        public async Task<EmployeeLogin?> GetByEmailAsync(string email)
+        {
+            using var connection = new SqlConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var query = @"SELECT EmployeeId, FullName, Email, PasswordHash, IsActive ,CompanyId 
+                      FROM EmployeeLogins
+                      WHERE Email = @Email";
+
+            using var command = new SqlCommand(query, connection);
+            command.Parameters.AddWithValue("@Email", email);
+
+            using var reader = await command.ExecuteReaderAsync();
+
+            if (!await reader.ReadAsync()) return null;
+
+            return new EmployeeLogin
+            {
+                EmployeeId = reader.GetInt32(reader.GetOrdinal("EmployeeId")),
+                FullName = reader["FullName"] as string ?? string.Empty,
+                Email = reader["Email"] as string ?? string.Empty,
+                PasswordHash = reader["PasswordHash"] as string ?? string.Empty,
+                IsActive = reader.GetBoolean(reader.GetOrdinal("IsActive")),
+                 CompanyId = reader.GetInt32(reader.GetOrdinal("CompanyId"))
+            };
+        }
+
+        public async Task<bool> SavePasswordAsync(int employeeId, string hashedPassword)
+        {
+            try
+            {
+                var emp = await GetByEmployeeIdAsync(employeeId)
+                    ?? throw new Exception("Employee not found.");
+
+                using var conn = new SqlConnection(_connectionString);
+                await conn.OpenAsync();
+
+                // ✅ Use CommandType.Text since this is a raw SQL statement
+                using var cmd = new SqlCommand(@"
+            INSERT INTO EmployeeLogins (EmployeeId,FullName ,Email, PasswordHash, IsActive, CompanyId,CreatedAt)
+            VALUES (@EmployeeId, @FullName, @Email, @PasswordHash, @IsActive, @CompanyId, @CreatedAt)", conn)
+                {
+                    CommandType = CommandType.Text,
+                    CommandTimeout = 30
+                };
+
+                cmd.Parameters.Add("@EmployeeId", SqlDbType.Int).Value = employeeId;
+                cmd.Parameters.Add("@FullName", SqlDbType.NVarChar, 100).Value = emp.FullName;
+                cmd.Parameters.Add("@Email", SqlDbType.NVarChar, 100).Value = emp.Email;
+                cmd.Parameters.Add("@PasswordHash", SqlDbType.NVarChar, 200).Value = hashedPassword;
+                cmd.Parameters.Add("@IsActive", SqlDbType.Bit).Value = true;
+                cmd.Parameters.Add("@CompanyId", SqlDbType.Int).Value = emp.CompanyId; ;
+                cmd.Parameters.Add("@CreatedAt", SqlDbType.DateTime).Value = DateTime.UtcNow;
+
+                int rowsAffected = await cmd.ExecuteNonQueryAsync();
+                return rowsAffected > 0;
+            }
+            catch (SqlException ex)
+            {
+                Console.WriteLine($"SQL Error while saving password: {ex.Message}");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Unexpected error while saving password: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<string> GetEmployeeNameByIdAsync(int employeeId)
+        {
+            try
+            {
+                using var conn = new SqlConnection(_connectionString);
+                await conn.OpenAsync();
+                using var cmd = new SqlCommand("SELECT FullName FROM Employees WHERE Id = @Id", conn)
+                {
+                    CommandType = CommandType.StoredProcedure,
+                    CommandTimeout = 30
+                };
+                cmd.Parameters.Add("@EmployeeId", SqlDbType.Int).Value = employeeId;
+                return (string)await cmd.ExecuteScalarAsync() ?? "Unknown";
+            }
+            catch (SqlException ex)
+            {
+                Console.WriteLine($"SQL Error while fetching employee name: {ex.Message}");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Unexpected error while fetching employee name: {ex.Message}");
+                throw;
+            }
+        }
+        public async Task<Employee> GetEmployeeByWorkEmailAsync(string workEmail)
+        {
+            try
+            {
+                return await _context.Employees
+                    .FirstOrDefaultAsync(e => e.WorkEmail == workEmail);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error fetching employee by work email: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<EmployeeLogin?> GetLoginWithEmployeeInfoAsync(string workEmail)
+        {
+            try
+            {
+                return await _context.EmployeeLogins
+                    .Include(el => el.EmployeeId) // Eager-load Employee info
+                    .FirstOrDefaultAsync(el => el.Email == workEmail);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error fetching employee login with employee info: {ex.Message}");
+                throw;
+            }
+        }
+
+
+        public async Task<EmployeeLogin?> GetByWorkEmailAsync(string workEmail)
+        {
+            EmployeeLogin? employee = null;
+
+            using (var connection = new SqlConnection(_connectionString))
+            {
+                await connection.OpenAsync();
+
+                var query = @"
+            SELECT Id, EmployeeId, FullName, Email, PasswordHash, IsActive,CompanyId, CreatedAt
+            FROM EmployeeLogins
+            WHERE Email = @Email";
+
+                using (var command = new SqlCommand(query, connection))
+                {
+                    command.Parameters.AddWithValue("@Email", workEmail);
+
+                    using (var reader = await command.ExecuteReaderAsync())
+                    {
+                        if (await reader.ReadAsync())
+                        {
+                            employee = new EmployeeLogin
+                            {
+                                Id = reader.GetInt32(reader.GetOrdinal("Id")),
+                                EmployeeId = reader.GetInt32(reader.GetOrdinal("EmployeeId")),
+                                FullName = reader["FullName"] as string ?? string.Empty,
+                                Email = reader["Email"] as string ?? string.Empty,
+                                PasswordHash = reader["PasswordHash"] as string ?? string.Empty,
+                                IsActive = reader.GetBoolean(reader.GetOrdinal("IsActive")),
+                                CompanyId = reader.GetInt32(reader.GetOrdinal("CompanyId")),
+                                CreatedAt = reader.GetDateTime(reader.GetOrdinal("CreatedAt"))
+                            };
+                        }
+                    }
+                }
+            }
+
+            return employee;
+        }
+        public async Task<EmployeeLogin?> EmployeeLoginAsync(string Email)
+        {
+            // Use Microsoft.Data.SqlClient.SqlConnection instead of System.Data.SqlClient.SqlConnection
+            using var connection = new Microsoft.Data.SqlClient.SqlConnection(_connectionString);
+
+            var command = new Microsoft.Data.SqlClient.SqlCommand(
+                "SELECT * FROM EmployeeLogins WHERE Email = @Email", connection);
+
+            command.Parameters.AddWithValue("@Email", Email);
+
+            await connection.OpenAsync();
+            using var reader = await command.ExecuteReaderAsync();
+
+            if (await reader.ReadAsync())
+            {
+                return new EmployeeLogin
+                {
+                    EmployeeId = reader.GetInt32(reader.GetOrdinal("EmployeeId")),
+                    Email = reader.GetString(reader.GetOrdinal("Email")),
+                    // map other properties here
+                };
+            }
+
+            return null;
+        }
+
+        public async Task<IEnumerable<User>> GetAllUsersAsync()
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+           var sql = @"SELECT UserId, Name, EmailOrPhone, Role, IsVerified, CreatedAt, ImageUrl, CompanyId FROM Users";
+            return await conn.QueryAsync<User>(sql);
+        }
+
+        public async Task<string> GetAllEmployeeByUserId(int userId)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            var sql = @"
+SELECT 
+    u.UserId,
+    STRING_ESCAPE(u.Name, 'json') AS UserName,
+    CAST(
+        JSON_QUERY(
+            ISNULL(
+                (
+                    SELECT 
+                        e.Id AS EmployeeId,
+                        STRING_ESCAPE(e.FullName, 'json') AS EmployeeName
+                    FROM Employees e
+                    WHERE e.CompanyId = u.CompanyId
+                    FOR JSON PATH
+                ), '[]'
+            )
+        ) AS NVARCHAR(MAX)
+    ) AS Employees
+FROM Users u
+WHERE u.UserId = @UserId
+FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;
+";
+
+            var resultObj = await conn.ExecuteScalarAsync(sql, new { UserId = userId });
+            var result = resultObj?.ToString() ?? "{}";
+
+            return result;
+        }
+
+
+        public async Task<int> SaveEmployeeLoginLocationAsync(EmployeeLoginLocation location)
+        {
+            try
+            {
+                using var conn = new SqlConnection(_connectionString);
+                await conn.OpenAsync();
+
+                var sql = @"
+            INSERT INTO EmployeeLoginLocations (EmployeeLoginId, Latitude, Longitude, CreatedAt)
+            VALUES (@EmployeeLoginId, @Latitude, @Longitude, @CreatedAt);
+            SELECT SCOPE_IDENTITY();";
+
+                var id = await conn.ExecuteScalarAsync<int>(sql, new
+                {
+                    location.EmployeeLoginId,
+                    location.Latitude,
+                    location.Longitude,
+                    location.CreatedAt
+                });
+
+                return id;
+            }
+            catch (SqlException ex)
+            {
+                Console.WriteLine($"SQL Error while saving login location: {ex.Message}");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Unexpected error while saving login location: {ex.Message}");
+                throw;
+            }
+        }
+        public async Task<EmployeeLoginLocation?> GetLatestLoginLocationAsync(int employeeLoginId)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            var sql = @"
+        SELECT TOP 1 Id, EmployeeLoginId, Latitude, Longitude, CreatedAt
+        FROM EmployeeLoginLocations
+        WHERE EmployeeLoginId = @EmployeeLoginId
+        ORDER BY CreatedAt DESC;";
+
+            return await conn.QueryFirstOrDefaultAsync<EmployeeLoginLocation>(sql, new { EmployeeLoginId = employeeLoginId });
+        }
+        public async Task<EmployeeLogin?> GetEmployeeLoginByEmployeeIdAsync(int employeeId)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            var sql = @"SELECT Id, EmployeeId, FullName, Email, PasswordHash, IsActive, CreatedAt, CompanyId
+                FROM EmployeeLogins
+                WHERE EmployeeId = @EmployeeId";
+
+            return await conn.QueryFirstOrDefaultAsync<EmployeeLogin>(sql, new { EmployeeId = employeeId });
+        }
+
+        public async Task<EmployeeLogin> CreateEmployeeLoginAsync(EmployeeLogin login)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            var sql = @"
+    INSERT INTO EmployeeLogins (EmployeeId, FullName, Email, PasswordHash, IsActive, CreatedAt, CompanyId)
+    VALUES (@EmployeeId, @FullName, @Email, @PasswordHash, @IsActive, @CreatedAt, @CompanyId);
+    SELECT CAST(SCOPE_IDENTITY() as int);";
+
+            var newId = await conn.ExecuteScalarAsync<int>(sql, login);
+            login.Id = newId;
+            return login;
+        }
+
     }
 }

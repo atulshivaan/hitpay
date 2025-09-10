@@ -19,6 +19,8 @@ namespace HIT.Common.DTOs.Employee
         public int DesignationId { get; set; }
         public int WorkLocationId { get; set; }
         public int PayScheduleId { get; set; }
+      //  public int CompanyId { get; set; }
+
         public bool PortalAccessEnabled { get; set; }
     }
 }

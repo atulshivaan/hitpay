@@ -34,6 +34,7 @@ namespace HIT.Common.DTOs.Shift
         public decimal? ShiftAllowanceAmount { get; set; }
 
         public List<int> DepartmentIds { get; set; } = new();
+       // public int CompanyId { get; set; }
 
     }
 }

@@ -14,12 +14,13 @@ namespace HIT.API.Controllers
         {
             _service = service;
         }
-
         [HttpPost("set")]
         public async Task<IActionResult> SetPermission([FromBody] PermissionRequest request)
         {
-            var id = await _service.CreateOrUpdateAsync(request);
-            return id > 0 ? Ok(new { Success = true, Id = id }) : BadRequest("Failed to set permission");
+            var response = await _service.CreateOrUpdateAsync(request);
+            return response.Id > 0
+                ? Ok(new { Success = true, Id = response.Id })
+                : BadRequest("Failed to set permission");
         }
 
         [HttpGet("admin/{adminUserId}")]

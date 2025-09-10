@@ -1,4 +1,5 @@
 ﻿using HIT.DAL.Models;
+using HIT.DAL.Models.EmployeeEntity;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -23,5 +24,25 @@ namespace HIT.DAL.Interfaces
         Task SavePasswordResetTokenAsync(PasswordResetToken token);
         Task<PasswordResetToken?> GetValidPasswordResetTokenAsync(string resetToken);
         Task<bool> MarkPasswordResetTokenAsUsedAsync(int tokenId); // ✅ Updated signature
+
+        Task<EmployeeLogin?> GetByEmployeeIdAsync(int employeeId);
+        Task<EmployeeLogin?>GetByEmailAsync(string email);
+        Task<bool> SavePasswordAsync(int employeeId, string HashedPassword);
+        Task<string> GetEmployeeNameByIdAsync(int employeeId);
+        Task<Employee> GetEmployeeByWorkEmailAsync(string workEmail);
+        Task<EmployeeLogin?> GetLoginWithEmployeeInfoAsync(string workEmail);
+        Task<EmployeeLogin?> GetByWorkEmailAsync(string workEmail);
+       // Task<User> CreateUserWithRolesAsync(User user);
+
+        Task<IEnumerable<User>> GetAllUsersAsync();
+
+        Task<string> GetAllEmployeeByUserId(int userId);
+
+        Task<int> SaveEmployeeLoginLocationAsync(EmployeeLoginLocation location);
+        Task<EmployeeLoginLocation?> GetLatestLoginLocationAsync(int employeeLoginId);
+        Task<EmployeeLogin?> GetEmployeeLoginByEmployeeIdAsync(int employeeId);
+        Task<EmployeeLogin> CreateEmployeeLoginAsync(EmployeeLogin login);
+
+
     }
 }

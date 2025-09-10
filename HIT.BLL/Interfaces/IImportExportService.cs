@@ -8,7 +8,9 @@ namespace HIT.BLL.Interfaces
 {
     public interface IImportExportService<T>
     {
-        Task<byte[]> ExportAsync();
+        Task<byte[]> ExportAsync(); // Export all from repo
+        Task<byte[]> ExportAsync(IEnumerable<T> list); // Export a specific list
         Task<List<T>> ImportAsync(Stream fileStream);
     }
+
 }

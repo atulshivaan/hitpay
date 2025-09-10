@@ -78,7 +78,7 @@ namespace HIT.API.Controllers
         }
 
         // 📥 Import from Excel
-        [HttpPost("import")]
+        [HttpPost("importshift")]
         public async Task<IActionResult> ImportFromExcel(IFormFile file)
         {
             if (file == null || file.Length == 0)

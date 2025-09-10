@@ -12,8 +12,8 @@ namespace HIT.DAL.Interfaces
         Task<bool> UpdateAsync(int id, WorkLocation location);
         Task<bool> DeleteAsync(int id);
         Task<WorkLocation?> GetByIdAsync(int id);
-        Task<List<WorkLocation>> GetAllAsync();
-        Task<WorkLocation?> GetDuplicateAsync(WorkLocation location);
-        Task<WorkLocation?> GetByNameAsync(string name);
+        Task<List<WorkLocation>> GetAllAsync(int companyId); // filter by company
+        Task<WorkLocation?> GetDuplicateAsync(WorkLocation location); // includes company
+        Task<WorkLocation?> GetByNameAsync(string name, int companyId); // include company filter
     }
 }

@@ -21,6 +21,7 @@ namespace HIT.Common.DTOs.Employee
         public string WorkLocationName { get; set; }
 
         public int PayScheduleId { get; set; }
+        public string PayScheduleName { get; set; }
         public bool PortalAccessEnabled { get; set; }
     }
 }

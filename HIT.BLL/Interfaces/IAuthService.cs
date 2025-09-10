@@ -1,5 +1,8 @@
-﻿using HIT.Common.DTOs.Auth;
+﻿using HIT.Common.DTOs;
+using HIT.Common.DTOs.Auth;
+using HIT.Common.DTOs.Employee;
 using HIT.DAL.Models;
+using HIT.DAL.Models.EmployeeEntity;
 using System.Threading.Tasks;
 
 namespace HIT.BLL.Interfaces
@@ -24,6 +27,15 @@ namespace HIT.BLL.Interfaces
         Task<BaseResponse> UpdateProfileAsync(UpdateProfileRequest request);
 
         Task<BaseResponse> ResendOtpAsync(string emailOrPhone, string? purpose);
+
+        Task<BaseResponse> SetupEmployeePasswordAsync(SetupPasswordRequest request);
+        Task<EmployeeLoginResponse> EmployeeLoginAsync(EmployeeLoginRequest request);
+        Task<EmployeeLogin?> GetByWorkEmailAsync(string workEmail);
+        Task<IEnumerable<UserDTO>> GetAllUsersAsync();
+        Task<UserWithEmployeesDTO?> GetAllEmployeesByUserIdAsync(int userId);
+
+
+
 
     }
 }

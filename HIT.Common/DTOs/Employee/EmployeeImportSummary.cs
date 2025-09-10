@@ -14,5 +14,6 @@ namespace HIT.Common.DTOs.Employee
         public List<string> CreatedDepartments { get; set; } = new();
         public List<string> CreatedDesignations { get; set; } = new();
         public List<string> CreatedWorkLocations { get; set; } = new();
+        public List<string> CreatedPaySchedules { get; set; } = new();
     }
 }

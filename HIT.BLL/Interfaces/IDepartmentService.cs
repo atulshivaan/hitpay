@@ -14,8 +14,10 @@ namespace HIT.BLL.Interfaces
         Task<bool> DeleteAsync(int id);
         Task<DepartmentResponse?> GetByIdAsync(int id);
         Task<List<DepartmentResponse>> GetAllAsync();
-        Task<int[]> CreateBulkAsync(List<DepartmentRequest> requests);
+        //  Task<int[]> CreateBulkAsync(List<DepartmentRequest> requests);
+        Task<List<int>> CreateBulkAsync(List<DepartmentRequest> requests);
         Task BulkInsertAsync(List<DepartmentRequest> departments);
+        Task<byte[]> ExportToExcelBytesAsync(List<DepartmentResponse> departments);
 
 
 

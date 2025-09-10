@@ -40,25 +40,33 @@ namespace HIT.Common.Helpers
             return stream.ToArray();
         }
 
-        public static List<T> ImportFromExcel<T>(Stream fileStream) where T : new()
+        public static List<T> ImportFromExcel<T>(Stream fileStream, string[] ignoreProperties = null) where T : new()
         {
             var list = new List<T>();
+            ignoreProperties ??= Array.Empty<string>();
+
             using var workbook = new XLWorkbook(fileStream);
             var worksheet = workbook.Worksheet(1);
 
             var props = typeof(T).GetProperties();
             var headers = worksheet.Row(1).Cells().Select(c => c.Value.ToString()).ToList();
 
+            Console.WriteLine($"[DEBUG] Excel headers: {string.Join(", ", headers)}");
+
             foreach (var row in worksheet.RowsUsed().Skip(1))
             {
                 var item = new T();
+                Console.WriteLine($"\n[DEBUG] Processing Row {row.RowNumber()}");
+
                 for (int i = 0; i < headers.Count; i++)
                 {
                     var prop = props.FirstOrDefault(p => p.Name == headers[i]);
-                    if (prop != null)
-                    {
-                        var cellValue = row.Cell(i + 1).Value.ToString();
+                    var cellValue = row.Cell(i + 1).Value.ToString() ?? "";
 
+                    Console.WriteLine($"[DEBUG] Row={row.RowNumber()}, Col={i + 1}, Header={headers[i]}, RawValue='{cellValue}'");
+
+                    if (prop != null && !ignoreProperties.Contains(prop.Name))
+                    {
                         try
                         {
                             if (prop.PropertyType == typeof(List<string>))
@@ -67,6 +75,8 @@ namespace HIT.Common.Helpers
                                     .Split(',', StringSplitOptions.RemoveEmptyEntries)
                                     .Select(x => x.Trim())
                                     .ToList();
+
+                                Console.WriteLine($"[DEBUG] Parsed List<string> for {prop.Name}: '{string.Join(", ", listValue)}'");
                                 prop.SetValue(item, listValue);
                             }
                             else if (prop.PropertyType == typeof(TimeSpan) || prop.PropertyType == typeof(TimeSpan?))
@@ -92,18 +102,26 @@ namespace HIT.Common.Helpers
                                 var targetType = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
                                 var convertedValue = Convert.ChangeType(cellValue, targetType);
                                 prop.SetValue(item, convertedValue);
+                                Console.WriteLine($"[DEBUG] Converted '{cellValue}' -> {convertedValue} ({targetType.Name})");
                             }
                         }
                         catch (Exception ex)
                         {
-                            throw new Exception($"Failed to convert value '{cellValue}' for property '{prop.Name}': {ex.Message}");
+                            Console.WriteLine($"[ERROR] Failed to convert value '{cellValue}' for property '{prop.Name}': {ex.Message}");
+                            throw;
                         }
                     }
                 }
+
                 list.Add(item);
+                Console.WriteLine($"[DEBUG] Finished Row {row.RowNumber()} -> {item}");
             }
 
+            Console.WriteLine($"[DEBUG] Total rows imported from Excel: {list.Count}");
             return list;
         }
+
+
+
     }
 }

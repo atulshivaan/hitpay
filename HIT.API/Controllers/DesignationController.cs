@@ -81,5 +81,17 @@ namespace HIT.API.Controllers
                 skipped = result.SkippedDuplicates
             });
         }
+        [HttpGet("export")]
+        public async Task<IActionResult> ExportDesignations()
+        {
+            var data = await _designationService.GetAllAsync();
+
+            var stream = await _designationService.ExportToExcelAsync(data);
+
+            return File(stream,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "Designations.xlsx");
+        }
+
     }
 }

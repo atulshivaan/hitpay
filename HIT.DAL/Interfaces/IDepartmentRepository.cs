@@ -9,13 +9,15 @@ namespace HIT.DAL.Interfaces
 {
     public interface IDepartmentRepository
     {
-        Task<int> CreateAsync(Department dept);
-        Task<bool> UpdateAsync(int id, Department dept);
-        Task<bool> DeleteAsync(int id);
-        Task<Department?> GetByIdAsync(int id);
-        Task<List<Department>> GetAllAsync();
-        Task<int[]> BulkInsertAsync(List<Department> departments);
-        Task<Department?> GetByNameAsync(string name);
+        Task<int> CreateAsync(Department dept, int companyId);
+        Task<bool> UpdateAsync(int id, Department dept, int companyId);
+        Task<bool> DeleteAsync(int id, int companyId);
+        Task<Department?> GetByIdAsync(int id, int companyId);
+        Task<List<Department>> GetAllAsync(int companyId);
+        Task<int[]> BulkInsertAsync(List<Department> departments, int companyId);
+        Task<Department?> GetByNameAsync(string name, int companyId);
+        Task<bool> ExistsAsync(int id, int companyId);
+        Task<int> GetCountAsync(int companyId);
 
 
     }

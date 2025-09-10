@@ -1,5 +1,7 @@
-﻿using HIT.Common.Interfaces;
+﻿using DocumentFormat.OpenXml.Spreadsheet;
+using HIT.Common.Interfaces;
 using HIT.DAL.Models;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -22,22 +24,30 @@ namespace HIT.Common.Helpers
             var claims = new[]
             {
                 new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
+                new Claim(ClaimTypes.Name, user.Name),
                 new Claim(ClaimTypes.Email, user.EmailOrPhone),
-                new Claim(ClaimTypes.Role, user.Role)
+                new Claim(ClaimTypes.Role, user.Role),
+                new Claim("CompanyId", user.CompanyId.ToString()),
+                new Claim("Latitide" , user.Latitude.ToString()),
+                new Claim("Longitude" , user.Longitude.ToString())
             };
 
             return GenerateToken(claims);
         }
 
-        public string GenerateEmployeeJwt(int employeeId, string email)
+        public string GenerateEmployeeJwt(int employeeId, string name, string email, int companyId, double latitude, double longitude) // Add companyId parameter
         {
             var claims = new[]
             {
                 new Claim(ClaimTypes.NameIdentifier, employeeId.ToString()),
+                new Claim(ClaimTypes.Name, name),
                 new Claim(ClaimTypes.Email, email),
-                new Claim(ClaimTypes.Role, "Employee")
-            };
+                new Claim(ClaimTypes.Role, "Employee"),
+                new Claim("CompanyId", companyId.ToString()),
+                new Claim("Latitude", latitude.ToString()),
+               new Claim("Longitude", longitude.ToString())
 
+            };
             return GenerateToken(claims);
         }
 
@@ -50,11 +60,43 @@ namespace HIT.Common.Helpers
                 issuer: _config["Jwt:Issuer"],
                 audience: _config["Jwt:Audience"],
                 claims: claims,
-                expires: DateTime.UtcNow.AddHours(2),
+                expires: DateTime.UtcNow.AddDays(7),
                 signingCredentials: creds
             );
 
             return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+
+        // Add method to extract CompanyId from token
+        public int? GetCompanyIdFromToken(string token)
+        {
+            try
+            {
+                var tokenHandler = new JwtSecurityTokenHandler();
+                var jwtToken = tokenHandler.ReadJwtToken(token);
+                var companyIdClaim = jwtToken.Claims.FirstOrDefault(c => c.Type == "CompanyId");
+
+                if (companyIdClaim != null && int.TryParse(companyIdClaim.Value, out int companyId))
+                {
+                    return companyId;
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // Add method to extract CompanyId from HttpContext
+        public int? GetCompanyIdFromHttpContext(HttpContext httpContext)
+        {
+            var companyIdClaim = httpContext.User?.FindFirst("CompanyId");
+            if (companyIdClaim != null && int.TryParse(companyIdClaim.Value, out int companyId))
+            {
+                return companyId;
+            }
+            return null;
         }
     }
 }

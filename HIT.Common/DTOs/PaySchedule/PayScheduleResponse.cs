@@ -17,5 +17,9 @@ namespace HIT.Common.DTOs.PaySchedule
         public int? SpecificPayDay { get; set; }
         public DateTime FirstPayrollStartFrom { get; set; }
         public string PayFrequency { get; set; }
+        public int CompanyId { get; set; }
+        public int CreatedBy { get; set; }
+
+
     }
 }

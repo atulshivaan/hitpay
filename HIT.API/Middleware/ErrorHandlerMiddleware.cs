@@ -5,6 +5,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HIT.Common.Helpers; // For Logger.Error()
+using Microsoft.Data.SqlClient;
 
 namespace HIT.API.Middleware
 {
@@ -41,6 +42,22 @@ namespace HIT.API.Middleware
         private static async Task HandleExceptionAsync(HttpContext context, Exception ex)
         {
             var statusCode = (int)HttpStatusCode.InternalServerError;
+            string userMessage = "Something went wrong. Please try again later.";
+
+            // 👀 Check for SQL exceptions
+            if (ex is SqlException sqlEx)
+            {
+                // Unique key violation
+                if (sqlEx.Number == 2627 || sqlEx.Number == 2601)
+                {
+                    userMessage = "This employee is already assigned to this role in this company.";
+                }
+                // Foreign key violation
+                else if (sqlEx.Message.Contains("FOREIGN KEY"))
+                {
+                    userMessage = "One of the selected values does not exist. Please check and try again.";
+                }
+            }
 
             var errorResponse = new
             {
@@ -48,7 +65,7 @@ namespace HIT.API.Middleware
                 path = context.Request.Path,
                 method = context.Request.Method,
                 user = context.User?.Identity?.Name ?? "Anonymous",
-                message = ex.Message,
+                message = userMessage,
                 timestamp = DateTime.UtcNow
             };
 

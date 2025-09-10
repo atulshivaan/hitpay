@@ -21,16 +21,18 @@ namespace HIT.DAL.Repositories
 
         public async Task<int> CreateAsync(Designation d)
         {
-            var sql = @"INSERT INTO Designations (Title, Level)
-                        VALUES (@Title, @Level);
+            var sql = @"INSERT INTO Designations (Title, Level, CompanyId)
+                        VALUES (@Title, @Level, @CompanyId);
                         SELECT CAST(SCOPE_IDENTITY() as int)";
             return await _db.ExecuteScalarAsync<int>(sql, d);
         }
 
         public async Task<bool> UpdateAsync(int id, Designation d)
         {
-            var sql = "UPDATE Designations SET Title = @Title, Level = @Level WHERE Id = @Id";
-            return await _db.ExecuteAsync(sql, new { d.Title, d.Level, Id = id }) > 0;
+            var sql = @"UPDATE Designations 
+                        SET Title = @Title, Level = @Level, CompanyId = @CompanyId 
+                        WHERE Id = @Id";
+            return await _db.ExecuteAsync(sql, new { d.Title, d.Level, d.CompanyId, Id = id }) > 0;
         }
 
         public async Task<bool> DeleteAsync(int id)
@@ -40,17 +42,30 @@ namespace HIT.DAL.Repositories
 
         public async Task<Designation?> GetByIdAsync(int id)
         {
-            return await _db.QueryFirstOrDefaultAsync<Designation>("SELECT * FROM Designations WHERE Id = @id", new { id });
+            return await _db.QueryFirstOrDefaultAsync<Designation>(
+                "SELECT * FROM Designations WHERE Id = @id", new { id });
         }
 
-        public async Task<List<Designation>> GetAllAsync()
+        public async Task<List<Designation>> GetAllAsync(int companyId)
         {
-            return (await _db.QueryAsync<Designation>("SELECT * FROM Designations")).ToList();
+            string sql = "SELECT * FROM Designations WHERE CompanyId = @CompanyId";
+            return (await _db.QueryAsync<Designation>(sql, new { CompanyId = companyId })).ToList();
+        }
+
+        // Updated to match interface
+        public async Task<Designation?> GetByTitleAsync(string title, int companyId)
+        {
+            string query = "SELECT * FROM Designations WHERE Title = @Title AND CompanyId = @CompanyId";
+            return await _db.QueryFirstOrDefaultAsync<Designation>(query, new { Title = title, CompanyId = companyId });
         }
 
         public async Task<int[]> BulkInsertAsync(List<Designation> designations)
         {
-            var existing = (await GetAllAsync());
+            if (!designations.Any())
+                return Array.Empty<int>();
+
+            int companyId = designations.First().CompanyId; // assume all designations have same CompanyId
+            var existing = await GetAllAsync(companyId);
 
             var toInsert = designations
                 .Where(d => !existing.Any(e =>
@@ -65,11 +80,6 @@ namespace HIT.DAL.Repositories
             }
 
             return ids.ToArray();
-        }
-        public async Task<Designation?> GetByTitleAsync(string title)
-        {
-            string query = "SELECT * FROM Designations WHERE Title = @Title";
-            return await _db.QueryFirstOrDefaultAsync<Designation>(query, new { Title = title });
         }
     }
 }

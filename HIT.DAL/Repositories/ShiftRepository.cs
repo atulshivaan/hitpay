@@ -44,7 +44,7 @@ namespace HIT.DAL.Repositories
         {
             var sql = @"UPDATE Shifts SET
                             ShiftName = @ShiftName,
-                            ColorHex = @ColorHex,
+                            
                             ShiftStart = @ShiftStart,
                             ShiftEnd = @ShiftEnd,
                             IsShiftMarginEnabled = @IsShiftMarginEnabled,

@@ -17,5 +17,10 @@ namespace HIT.DAL.Models.DbRaw
         public int? SpecificPayDay { get; set; }
         public DateTime FirstPayrollStartFrom { get; set; }
         public string PayFrequency { get; set; }
+        public int CompanyId { get; set; }
+        public int CreatedBy { get; set; }
+        public DateTime CreatedOn { get; set; }
+        public int? UpdatedBy { get; set; }
+        public DateTime? UpdatedOn { get; set; }
     }
 }

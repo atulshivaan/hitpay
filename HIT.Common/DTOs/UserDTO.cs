@@ -15,5 +15,6 @@ namespace HIT.Common.DTOs
         public bool IsVerified { get; set; }
         public DateTime CreatedAt { get; set; }
         public string? ProfileImageUrl { get; set; }
+        public int? CompanyId { get; set; }
     }
 }

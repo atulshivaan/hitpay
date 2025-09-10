@@ -1,6 +1,8 @@
 ﻿using Dapper;
 using HIT.DAL.Interfaces;
-using HIT.DAL.Models.Employee;
+using HIT.DAL.Models;
+using HIT.DAL.Models.EmployeeEntity;
+using HIT.DAL.Models.RoleListMaster;
 using System.Data;
 
 namespace HIT.DAL.Repositories
@@ -16,11 +18,12 @@ namespace HIT.DAL.Repositories
 
         public async Task<int> CreateAsync(Employee employee)
         {
-            string query = @"INSERT INTO Employees 
-                            (EmployeeCode, FullName, DateOfJoining, WorkEmail, MobileNumber, IsDirector, Gender, DepartmentId, DesignationId, WorkLocationId, PayScheduleId, PortalAccessEnabled)
-                             VALUES 
-                            (@EmployeeCode, @FullName, @DateOfJoining, @WorkEmail, @MobileNumber, @IsDirector, @Gender, @DepartmentId, @DesignationId, @WorkLocationId, @PayScheduleId, @PortalAccessEnabled);
-                            SELECT CAST(SCOPE_IDENTITY() as int)";
+            string query = @"
+                INSERT INTO Employees 
+                (EmployeeCode, FullName, DateOfJoining, WorkEmail, MobileNumber, IsDirector, Gender, DepartmentId, DesignationId, WorkLocationId, PayScheduleId, PortalAccessEnabled, CompanyId)
+                VALUES 
+                (@EmployeeCode, @FullName, @DateOfJoining, @WorkEmail, @MobileNumber, @IsDirector, @Gender, @DepartmentId, @DesignationId, @WorkLocationId, @PayScheduleId, @PortalAccessEnabled, @CompanyId);
+                SELECT CAST(SCOPE_IDENTITY() as int)";
             return await _conn.ExecuteScalarAsync<int>(query, employee);
         }
 
@@ -39,20 +42,22 @@ namespace HIT.DAL.Repositories
 
         public async Task<bool> UpdateAsync(Employee employee)
         {
-            string query = @"UPDATE Employees SET 
-                EmployeeCode = @EmployeeCode,
-                FullName = @FullName,
-                DateOfJoining = @DateOfJoining,
-                WorkEmail = @WorkEmail,
-                MobileNumber = @MobileNumber,
-                IsDirector = @IsDirector,
-                Gender = @Gender,
-                DepartmentId = @DepartmentId,
-                DesignationId = @DesignationId,
-                WorkLocationId = @WorkLocationId,
-                PayScheduleId = @PayScheduleId,
-                PortalAccessEnabled = @PortalAccessEnabled
-            WHERE Id = @Id";
+            string query = @"
+                UPDATE Employees SET 
+                    EmployeeCode = @EmployeeCode,
+                    FullName = @FullName,
+                    DateOfJoining = @DateOfJoining,
+                    WorkEmail = @WorkEmail,
+                    MobileNumber = @MobileNumber,
+                    IsDirector = @IsDirector,
+                    Gender = @Gender,
+                    DepartmentId = @DepartmentId,
+                    DesignationId = @DesignationId,
+                    WorkLocationId = @WorkLocationId,
+                    PayScheduleId = @PayScheduleId,
+                    PortalAccessEnabled = @PortalAccessEnabled,
+                    CompanyId = @CompanyId
+                WHERE Id = @Id";
 
             return await _conn.ExecuteAsync(query, employee) > 0;
         }
@@ -62,5 +67,27 @@ namespace HIT.DAL.Repositories
             string query = "DELETE FROM Employees WHERE Id = @Id";
             return await _conn.ExecuteAsync(query, new { Id = id }) > 0;
         }
+        public async Task<IEnumerable<Employee>> GetAllByCompanyIdAsync(int companyId)
+        {
+            const string query = "SELECT * FROM Employees WHERE CompanyId = @CompanyId";
+           
+            return await _conn.QueryAsync<Employee>(query, new { CompanyId = companyId });
+        }
+
+        // NEW: For login verification
+        public async Task<EmployeeLogin?> GetByEmailAsync(string email)
+        {
+            const string query = @"
+        SELECT el.Id, el.EmployeeId, el.FullName, el.Email, el.PasswordHash, 
+               el.IsActive, e.CompanyId, el.CreatedAt
+        FROM EmployeeLogin el
+        INNER JOIN Employees e ON el.EmployeeId = e.Id
+        WHERE el.Email = @Email AND el.IsActive = 1";
+
+            return await _conn.QueryFirstOrDefaultAsync<EmployeeLogin>(query, new { Email = email });
+        }
+
+
+     
     }
 }

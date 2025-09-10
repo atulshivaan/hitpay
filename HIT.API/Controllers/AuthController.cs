@@ -1,10 +1,14 @@
 ﻿using HIT.API.Models;
 using HIT.BLL.Interfaces;
 using HIT.BLL.Services;
+using HIT.Common.DTOs;
 using HIT.Common.DTOs.Auth;
+using HIT.Common.DTOs.Employee;
 using HIT.Common.Helpers;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 
 namespace HIT.API.Controllers
 {
@@ -139,6 +143,100 @@ namespace HIT.API.Controllers
 
             var response = await _authService.ResendOtpAsync(request.EmailOrPhone, request.Purpose);
             return Ok(response);
+        }
+
+        [HttpPost("employee-setup-password")]
+        public async Task<IActionResult> SetupPassword([FromBody] SetupPasswordRequest request)
+        {
+            try
+            {
+                Console.WriteLine("🔧 [POST] /employee-auth/setup-password HIT");
+                var response = await _authService.SetupEmployeePasswordAsync(request);
+                return Ok(response);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"❌ Setup Error: {ex.Message}");
+                return StatusCode(500, new { message = ex.Message });
+            }
+        }
+        [HttpPost("employee-authenaticqtio")]
+        public async Task<IActionResult> EmployeeLogin([FromBody] EmployeeLoginRequest request)
+        {
+            Console.WriteLine("🔧 EmployeeLogin HIT");
+            Console.WriteLine($"Email: {request?.Email ?? "NULL"}");
+            Console.WriteLine($"Password: {request?.Password ?? "NULL"}");
+
+            if (string.IsNullOrEmpty(request.Email) || string.IsNullOrEmpty(request.Password))
+                return BadRequest(new { message = "Email or Password is required." });
+
+            var response = await _authService.EmployeeLoginAsync(request);
+
+            if (response == null)
+                return BadRequest(new { message = "Invalid credentials." });
+
+            return Ok(response);
+        }
+        [HttpPost("employee-login-raw")]
+        [ApiExplorerSettings(IgnoreApi = true)]
+        [AllowAnonymous]
+        public async Task<IActionResult> EmployeeLoginRaw()
+        {
+            // disable the default body model validation
+            Request.EnableBuffering();
+
+            using var reader = new StreamReader(Request.Body, leaveOpen: true);
+            var body = await reader.ReadToEndAsync();
+
+            Console.WriteLine("🚀 HIT employee-login-raw!");
+            Console.WriteLine("💬 RAW BODY: " + body);
+
+            // Reset stream position in case something else reads it later
+            Request.Body.Position = 0;
+
+            return Ok(new { raw = body });
+        }
+        /// <summary>
+        /// Get all registered users
+        /// </summary>
+        [HttpGet("all")]
+        [ProducesResponseType(typeof(IEnumerable<UserDTO>), 200)]
+        [ProducesResponseType(400)]
+        [Authorize] // Optional: require auth
+        public async Task<IActionResult> GetAllUsers()
+        {
+            try
+            {
+                var users = await _authService.GetAllUsersAsync();
+                return Ok(users);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// Get all employees under a specific user
+        /// </summary>
+        [HttpGet("User-Employee/{userId}")]
+        [ProducesResponseType(typeof(UserWithEmployeesDTO), 200)]
+        [ProducesResponseType(404)]
+        [Authorize] // optional, require login
+        public async Task<IActionResult> GetAllEmployeesByUserId([FromRoute] int userId)
+        {
+            try
+            {
+                var userWithEmployees = await _authService.GetAllEmployeesByUserIdAsync(userId);
+                if (userWithEmployees == null)
+                    return NotFound(new { message = $"No user found with UserId={userId}" });
+
+                return Ok(userWithEmployees);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message });
+            }
         }
     }
 }

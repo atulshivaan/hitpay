@@ -42,5 +42,7 @@ namespace HIT.DAL.Models.ShiftModles
 
         // ✅ Department mapping
         public List<DepartmentShift> DepartmentShifts { get; set; } = new();
-    }
+
+      //  public int CompanyId { get; set; }
+        }
 }
